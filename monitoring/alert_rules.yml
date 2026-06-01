@@ -1,0 +1,243 @@
+# alert_rules.yml
+# ─────────────────────────────────────────────────────────────────
+# NovaMart Prometheus Alert Rules
+#
+# Yeh rules woh sab cheezein monitor karti hain jo pehle nahi hotin.
+# Har rule ke saath comment hai ke problem kahan se aayi thi.
+#
+# Severity levels:
+#   critical  — immediate action, CTO ko alert
+#   warning   — ops team dekhein, 4 ghante mein fix karo
+#   info      — dashboard mein dikhao, email nahi
+# ─────────────────────────────────────────────────────────────────
+
+groups:
+
+  # ════════════════════════════════════════════════════════════
+  # Connection Pool — 750 vs 100 wali problem
+  # ════════════════════════════════════════════════════════════
+  - name: connection_pool
+    interval: 15s
+    rules:
+
+      # PgBouncer idle connections — pool underutilized
+      - alert: PgBouncerHighPoolUtilization
+        expr: |
+          (
+            pgbouncer_pools_server_active_connections
+            / (pgbouncer_pools_server_active_connections + pgbouncer_pools_server_idle_connections + 1)
+          ) > 0.80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PgBouncer pool utilization > 80% — {{ $value | humanizePercentage }}"
+          description: |
+            Pool '{{ $labels.database }}/{{ $labels.user }}' ka utilization {{ $value | humanizePercentage }} hai.
+            Pehle yeh hota tha toh 503 errors shuru ho jaate the.
+            Runbook: pgbouncer.ini mein pool_size increase karo ya db connections check karo.
+
+      # PgBouncer client wait — pool full, clients queue mein
+      - alert: PgBouncerClientsWaiting
+        expr: pgbouncer_pools_client_waiting_connections > 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} clients PgBouncer mein wait kar rahe hain"
+          description: |
+            CRITICAL: {{ $value }} connections queue mein hain.
+            Isse pehle jab yeh hota tha: 503 errors, ops restart karte the (8-12 min downtime).
+            Immediate action: check pgbouncer_pools_server_idle — agar 0 hai toh pool exhausted.
+
+      # Direct PostgreSQL connections > 90 (max 100 hai)
+      - alert: PostgreSQLConnectionsNearLimit
+        expr: pg_stat_activity_count > 90
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL connections {{ $value }}/100 — near limit"
+          description: |
+            CRITICAL: PgBouncer bypass ho raha hai ya misconfigured hai.
+            max_connections = 100, current = {{ $value }}.
+            Verify karo ke sab connections PgBouncer se aa rahe hain.
+
+  # ════════════════════════════════════════════════════════════
+  # Deadlocks — har 20 min wali problem
+  # ════════════════════════════════════════════════════════════
+  - name: concurrency
+    interval: 15s
+    rules:
+
+      - alert: DeadlockStorm
+        expr: rate(pg_stat_database_deadlocks[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Deadlocks {{ $value | humanize }}/sec — storm wapas aa gayi?"
+          description: |
+            Deadlock rate dangerously high hai.
+            Pehle: har 20 min pe deadlock, ops pool restart karte the.
+            Check karo: kya koi vendor code Inventory se pehle OrderItems lock le raha hai?
+            Lock ordering fix: Inventory PEHLE, phir OrderItems — hamesha.
+
+      - alert: LockWaitHigh
+        expr: pg_locks_count{mode="ExclusiveLock"} > 50
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ExclusiveLocks {{ $value }} — lock contention badh rahi hai"
+          description: |
+            50+ exclusive locks — Friday evening pattern ya sale event?
+            pg_stat_activity check karo: SELECT * FROM pg_locks WHERE granted = false;
+
+  # ════════════════════════════════════════════════════════════
+  # Query Performance — 47s search wali problem
+  # ════════════════════════════════════════════════════════════
+  - name: query_performance
+    interval: 30s
+    rules:
+
+      - alert: SlowQueryDetected
+        expr: |
+          rate(pg_stat_statements_total_time[5m])
+          / rate(pg_stat_statements_calls[5m]) > 5000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Average query time > 5s — regression possible"
+          description: |
+            Fix ke baad product search 47s se < 500ms hona chahiye.
+            Agar yeh alert fire ho: EXPLAIN ANALYZE chalaao suspicious query pe.
+            pg_stat_statements: SELECT mean_exec_time, query FROM pg_stat_statements ORDER BY mean_exec_time DESC LIMIT 10;
+
+      # Long-running queries — 30s se zyada
+      - alert: LongRunningQuery
+        expr: |
+          pg_stat_activity_max_tx_duration{datname="novamart", state="active"} > 30
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Query {{ $value }}s se zyada chal rahi hai"
+          description: |
+            30s se zyada active query — product search timeout wali problem.
+            Check: SELECT pid, now() - query_start AS duration, query FROM pg_stat_activity
+                   WHERE state = 'active' AND now() - query_start > '30s'::interval;
+
+  # ════════════════════════════════════════════════════════════
+  # Autovacuum — 18 months band tha
+  # ════════════════════════════════════════════════════════════
+  - name: vacuum_bloat
+    interval: 60s
+    rules:
+
+      - alert: AutovacuumNotRunning
+        expr: |
+          (
+            time() - pg_stat_user_tables_last_autovacuum{relname=~"products|orders|orderitems|customers"}
+          ) / 3600 > 24
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.relname }} table pe autovacuum 24h+ se nahi chala"
+          description: |
+            Yeh wahi problem hai jis ne bloat badhaaya tha:
+              Products: 4.2x, OrderItems: 5.1x, Orders: 3.8x, Customers: 2.4x
+            Immediately: VACUUM ANALYZE {{ $labels.relname }};
+            phir: autovacuum_vacuum_scale_factor check karo.
+
+      # Dead tuples zyada ho rahe hain
+      - alert: HighDeadTupleRatio
+        expr: |
+          (
+            pg_stat_user_tables_n_dead_tup{relname=~"products|orders|orderitems|customers"}
+            /
+            (pg_stat_user_tables_n_live_tup{relname=~"products|orders|orderitems|customers"} + 1)
+          ) > 0.20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.relname }}: dead tuples {{ $value | humanizePercentage }} of live"
+          description: |
+            20% se zyada dead tuples — bloat wapas aa rahi hai.
+            VACUUM ANALYZE {{ $labels.relname }}; chalaao.
+
+  # ════════════════════════════════════════════════════════════
+  # Checkpoint & WAL — recovery ke liye
+  # ════════════════════════════════════════════════════════════
+  - name: wal_checkpoint
+    interval: 60s
+    rules:
+
+      # Frequent checkpoints — checkpoint_completion_target problem
+      - alert: FrequentCheckpoints
+        expr: rate(pg_stat_bgwriter_checkpoints_timed[15m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Checkpoints too frequent — WAL stress"
+          description: |
+            Pehle checkpoint_timeout 30m tha — ransomware mein 28 min data gaya tha.
+            Ab: wal_level=replica, continuous archiving on.
+            Frequent checkpoints = I/O spikes = performance degradation.
+
+      # Buffer hit rate low — shared_buffers kaam nahi kar raha
+      - alert: LowBufferHitRate
+        expr: |
+          (
+            rate(pg_stat_bgwriter_buffers_clean[5m]) + rate(pg_stat_bgwriter_buffers_backend[5m])
+          ) / (
+            rate(pg_stat_bgwriter_buffers_clean[5m]) + rate(pg_stat_bgwriter_buffers_backend[5m])
+            + rate(pg_stat_bgwriter_buffers_alloc[5m]) + 1
+          ) > 0.30
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High disk read ratio — buffer hit rate low"
+          description: |
+            shared_buffers ko 128MB se 32GB kiya — agar yeh alert fire ho
+            toh shared_buffers se zyada data access ho raha hai.
+            Check: SELECT sum(blks_hit)*100/(sum(blks_hit)+sum(blks_read)+1) FROM pg_stat_database;
+
+  # ════════════════════════════════════════════════════════════
+  # OS Resources — OOM killer se bachao
+  # ════════════════════════════════════════════════════════════
+  - name: system_resources
+    interval: 30s
+    rules:
+
+      # Memory — work_mem 64MB * 100 connections = 6.4GB minimum
+      - alert: HighMemoryUsage
+        expr: |
+          (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Memory {{ $value | humanizePercentage }} used — OOM risk"
+          description: |
+            work_mem = 64MB, max_connections = 100.
+            Worst case: 100 hash joins simultaneously = 6.4GB RAM for work_mem alone.
+            Server RAM = 128GB — yeh hona nahi chahiye lekin monitor karo.
+            Agar OOM: work_mem temporarily reduce karo per-session.
+
+      # Disk I/O saturation
+      - alert: DiskIOSaturation
+        expr: rate(node_disk_io_time_seconds_total[5m]) > 0.90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk I/O {{ $value | humanizePercentage }} saturated"
+          description: |
+            NVMe 4GB/s write, 8GB/s read — saturation NHI hona chahiye.
+            Agar yeh alert hai: bloat wapas aa rahi hai ya checkpoint storm hai.

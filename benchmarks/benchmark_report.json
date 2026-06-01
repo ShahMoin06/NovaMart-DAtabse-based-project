@@ -1,0 +1,81 @@
+{
+  "generated_at": "2026-06-01T07:48:14.854038",
+  "overall_pass": true,
+  "benchmarks": [
+    {
+      "name": "product_search",
+      "title": "Product Search Query",
+      "passes_target": true,
+      "target_p99_ms": 2000,
+      "data_available": true,
+      "before_p50_ms": 47841.71,
+      "before_p99_ms": 157466.54,
+      "before_error_pct": 33.2,
+      "after_p50_ms": 453.98,
+      "after_p99_ms": 1655.06,
+      "after_error_pct": 1.2,
+      "p50_improvement_factor": 105.4,
+      "p99_improvement_factor": 95.1
+    },
+    {
+      "name": "inventory_check",
+      "title": "Inventory Availability Check",
+      "passes_target": true,
+      "target_p99_ms": 100,
+      "data_available": true,
+      "before_p50_ms": 12068.01,
+      "before_p99_ms": 40239.67,
+      "before_error_pct": 3.8,
+      "after_p50_ms": 15.82,
+      "after_p99_ms": 72.47,
+      "after_error_pct": 0.0,
+      "p50_improvement_factor": 762.8,
+      "p99_improvement_factor": 555.2
+    },
+    {
+      "name": "checkout",
+      "title": "Checkout Transaction",
+      "passes_target": true,
+      "target_p99_ms": 500,
+      "data_available": true,
+      "before_p50_ms": 2893.45,
+      "before_p99_ms": 15376.36,
+      "before_error_pct": 6.4,
+      "after_p50_ms": 123.98,
+      "after_p99_ms": 406.56,
+      "after_error_pct": 0.0,
+      "p50_improvement_factor": 23.3,
+      "p99_improvement_factor": 37.8
+    },
+    {
+      "name": "connection_pool",
+      "title": "Connection Pool (end-to-end latency)",
+      "passes_target": true,
+      "target_p99_ms": 1000,
+      "data_available": true,
+      "before_p50_ms": 8855.61,
+      "before_p99_ms": 37338.7,
+      "before_error_pct": 31.6,
+      "after_p50_ms": 181.2,
+      "after_p99_ms": 757.83,
+      "after_error_pct": 0.0,
+      "p50_improvement_factor": 48.9,
+      "p99_improvement_factor": 49.3
+    },
+    {
+      "name": "order_history_cs",
+      "title": "Customer Order History (CS Agent)",
+      "passes_target": true,
+      "target_p99_ms": 1000,
+      "data_available": true,
+      "before_p50_ms": 126025.61,
+      "before_p99_ms": 497655.43,
+      "before_error_pct": 57.4,
+      "after_p50_ms": 245.8,
+      "after_p99_ms": 979.16,
+      "after_error_pct": 0.0,
+      "p50_improvement_factor": 512.7,
+      "p99_improvement_factor": 508.2
+    }
+  ]
+}

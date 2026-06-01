@@ -1,0 +1,222 @@
+# docker-compose.yml
+# ─────────────────────────────────────────────────────────────────
+# NovaMart Observability Stack
+#
+# Pehle sirf server ping hota tha — ab humne poori observability
+# layer banayi hai:
+#   • Prometheus  : metrics collect karta hai (PostgreSQL + PgBouncer + Node)
+#   • Grafana     : dashboards — boards mein live charts dikhaenge
+#   • Alertmanager: thresholds cross hone pe alert
+#   • postgres_exporter: pg_stat_* tables se metrics
+#   • pgbouncer_exporter: pool utilization
+#
+# Chalao:  docker-compose up -d
+# Grafana: http://localhost:3000   (admin / novamart_grafana)
+# Prometheus: http://localhost:9090
+#
+# Kyu yeh metrics? — Decision log DL4 mein documented hai:
+#   connection pool utilisation: 750 vs 100 connections — sab sy pehli zaroorat
+#   query latency p50/p99: 47s search — board ko dikhana hai ke fix kaam kiya
+#   lock wait events: deadlock storm — 20 min interval pe alert
+#   autovacuum activity: 18 months band tha, ab monitor karo
+#   checkpoint duration: WAL ki health
+#   buffer hit rate: shared_buffers tuning verify karna
+# ─────────────────────────────────────────────────────────────────
+
+version: "3.8"
+
+networks:
+  novamart_obs:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  alertmanager_data:
+
+services:
+
+  # ─────────────────────────────────
+  # Prometheus — metrics store
+  # ─────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: nm_prometheus
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"   # 30 din ka history
+      - "--web.enable-lifecycle"               # hot reload
+      - "--web.enable-admin-api"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ─────────────────────────────────
+  # Alertmanager — kuch ganda hone pe alert
+  # ─────────────────────────────────
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: nm_alertmanager
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "9093:9093"
+    volumes:
+      - alertmanager_data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/config.yml"
+      - "--storage.path=/alertmanager"
+    # Alertmanager config — production mein email/Slack set karo
+    configs:
+      - source: alertmanager_config
+        target: /etc/alertmanager/config.yml
+
+  # ─────────────────────────────────
+  # Grafana — dashboards
+  # ─────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: nm_grafana
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: novamart_grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_FEATURE_TOGGLES_ENABLE: traceToMetrics
+      # Anonymous access band — NCSA ke liye
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ─────────────────────────────────
+  # postgres_exporter — pg_stat_* se metrics
+  # ─────────────────────────────────
+  # Yeh exporter PostgreSQL ke andar se sab kuch nikalta hai:
+  # connections, locks, vacuum, checkpoint, buffer hits, etc.
+  postgres_exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: nm_pg_exporter
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "9187:9187"
+    environment:
+      # Production mein yeh env variable securely set karo (Docker secret / vault)
+      DATA_SOURCE_NAME: "postgresql://${PG_EXPORTER_USER:-postgres}:${PG_EXPORTER_PASS:-postgres}@${PG_HOST:-host.docker.internal}:${PG_PORT:-5432}/${PG_DB:-novamart}?sslmode=require"
+      PG_EXPORTER_DISABLE_DEFAULT_METRICS: "false"
+      PG_EXPORTER_DISABLE_SETTINGS_METRICS: "false"
+    command:
+      - "--collector.stat_statements"       # slow query data
+      - "--collector.stat_bgwriter"         # checkpoint activity
+      - "--collector.lock_monitors"         # lock waits — deadlock detection
+      - "--auto-discover-databases"         # sab databases monitor karo
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9187/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ─────────────────────────────────
+  # pgbouncer_exporter — pool utilization
+  # ─────────────────────────────────
+  # 750 vs 100 connections wali problem — ab real-time monitor hogi
+  pgbouncer_exporter:
+    image: spreaker/prometheus-pgbouncer-exporter:latest
+    container_name: nm_pgbouncer_exporter
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "9127:9127"
+    environment:
+      PGBOUNCER_EXPORTER_HOST: "${PGBOUNCER_HOST:-host.docker.internal}"
+      PGBOUNCER_EXPORTER_PORT: "${PGBOUNCER_PORT:-6432}"
+      PGBOUNCER_EXPORTER_USER: pgbouncer
+      PGBOUNCER_EXPORTER_PASSWORD: "${PGBOUNCER_PASS:-pgbouncer_stats}"
+      PGBOUNCER_EXPORTER_DATABASE: pgbouncer
+
+  # ─────────────────────────────────
+  # node_exporter — OS level metrics
+  # ─────────────────────────────────
+  # Memory, CPU, disk I/O — OOM killer detection ke liye
+  node_exporter:
+    image: prom/node-exporter:v1.7.0
+    container_name: nm_node_exporter
+    restart: unless-stopped
+    networks:
+      - novamart_obs
+    ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.rootfs=/rootfs"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+
+# ─────────────────────────────────
+# Alertmanager config inline
+# ─────────────────────────────────
+configs:
+  alertmanager_config:
+    content: |
+      global:
+        smtp_smarthost: 'smtp.novamart.pk:587'
+        smtp_from: 'alerts@novamart.pk'
+        smtp_auth_username: 'alerts@novamart.pk'
+        smtp_auth_password: 'REPLACE_WITH_SMTP_PASS'
+        resolve_timeout: 5m
+
+      route:
+        group_by: ['alertname', 'severity']
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+        receiver: 'ops-team'
+        routes:
+          - match:
+              severity: critical
+            receiver: 'ops-team-critical'
+            repeat_interval: 1h
+
+      receivers:
+        - name: 'ops-team'
+          email_configs:
+            - to: 'ops@novamart.pk'
+              send_resolved: true
+
+        - name: 'ops-team-critical'
+          email_configs:
+            - to: 'cto@novamart.pk, ops@novamart.pk'
+              send_resolved: true
+              headers:
+                Subject: '[CRITICAL] NovaMart DB Alert: {{ .GroupLabels.alertname }}'

@@ -1,0 +1,86 @@
+# prometheus.yml
+# ─────────────────────────────────────────────────────────────────
+# NovaMart Prometheus Configuration
+#
+# Yeh file Prometheus ko batati hai ke kahan se metrics lo aur
+# kitni baar lo. Scrape interval 15s rakhi hai — connection pool
+# events fast hote hain, 60s pe miss ho sakte hain.
+#
+# Har scrape target ke saath labels hain jo Grafana mein filtering
+# mein kaam aate hain (node, service, env).
+# ─────────────────────────────────────────────────────────────────
+
+global:
+  scrape_interval: 15s          # Default collection rate
+  evaluation_interval: 15s      # Alert rules kitni baar evaluate hon
+  scrape_timeout: 10s
+  external_labels:
+    environment: production
+    project: novamart
+    datacenter: islamabad
+
+# Alert rules file
+rule_files:
+  - "alert_rules.yml"
+
+# Alertmanager ko connect karo
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+scrape_configs:
+
+  # ─────────────────────────────────
+  # Prometheus khud apni health
+  # ─────────────────────────────────
+  - job_name: prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+    labels:
+      service: monitoring
+
+  # ─────────────────────────────────
+  # PostgreSQL — primary OLTP node
+  # ─────────────────────────────────
+  # Yeh sab se important target hai — 47s query, deadlocks,
+  # connections — sab yahan se aata hai
+  - job_name: postgresql_primary
+    scrape_interval: 15s   # Fast — connection pool events miss na hon
+    static_configs:
+      - targets: ["nm_pg_exporter:9187"]
+        labels:
+          instance: node1_primary
+          role: oltp_primary
+          datacenter: islamabad
+    metric_relabel_configs:
+      # Sirf woh metrics rakho jo humein chahiye — cardinality control
+      - source_labels: [__name__]
+        regex: "pg_(stat_activity|stat_statements|stat_bgwriter|stat_database|locks|postmaster|settings|replication|vacuum).*"
+        action: keep
+
+  # ─────────────────────────────────
+  # PgBouncer — connection pool
+  # ─────────────────────────────────
+  # 750 vs 100 connections — yeh problem yahan dikh jaati hai
+  - job_name: pgbouncer
+    scrape_interval: 10s   # Pool events bht fast hain
+    static_configs:
+      - targets: ["nm_pgbouncer_exporter:9127"]
+        labels:
+          service: pgbouncer
+          datacenter: islamabad
+
+  # ─────────────────────────────────
+  # OS / Node — memory, CPU, disk
+  # ─────────────────────────────────
+  # work_mem 4MB->64MB — 100 connections * 64MB = 6.4GB
+  # Linux OOM killer se bachne ke liye monitor karo
+  - job_name: node_os
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["nm_node_exporter:9100"]
+        labels:
+          instance: db_server_primary
+          datacenter: islamabad
