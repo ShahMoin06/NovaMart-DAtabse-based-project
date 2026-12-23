@@ -96,8 +96,12 @@ INSERT INTO Inventory (product_id, store_id, quantity, reserved_qty, last_update
 SELECT product_id, store_id, quantity, reserved_qty, last_updated
 FROM Inventory_Legacy;
 
--- Index on product_id for cross-store queries
-CREATE INDEX CONCURRENTLY idx_inventory_product_id ON Inventory (product_id);
+-- Index on product_id for cross-store queries.
+-- PostgreSQL cannot build an index CONCURRENTLY on a partitioned parent.
+-- The table was just created and nothing reads it yet, so a plain build is safe here.
+-- On a live partitioned table: CREATE INDEX ... ON ONLY Inventory, then build each
+-- partition's index CONCURRENTLY and ALTER INDEX ... ATTACH PARTITION.
+CREATE INDEX idx_inventory_product_id ON Inventory (product_id);
 
 -- Purana table baad mein drop kar sakte hain jab confirm ho jaye
 -- ALTER TABLE Inventory_Legacy RENAME TO Inventory_Legacy_BACKUP;
@@ -161,23 +165,13 @@ CREATE UNIQUE INDEX idx_mv_product_avg_rating ON mv_product_avg_rating (product_
 -- 64MB x 100 connections = 6.4GB max - 128GB RAM pe comfortable hai
 ALTER SYSTEM SET work_mem = '64MB';
 
--- Planner ko sahi cache size batao
-ALTER SYSTEM SET effective_cache_size = '96GB';
-
--- Shared buffers - rule of thumb: RAM ka 25%
-ALTER SYSTEM SET shared_buffers = '32GB';
-
--- Parallel queries allow karo - 32 CPU cores hain
-ALTER SYSTEM SET max_parallel_workers_per_gather = 8;
-ALTER SYSTEM SET max_parallel_workers = 16;
-
 -- Checkpoint spread - I/O spikes kam karo
 ALTER SYSTEM SET checkpoint_completion_target = 0.9;
 
--- WAL level - PITR enable karo (security section mein bhi mention hai)
-ALTER SYSTEM SET wal_level = 'replica';
-
--- Config reload - kuch cheezein restart chahiye (wal_level, shared_buffers)
+-- Host-sized settings (shared_buffers 32GB, effective_cache_size 96GB, parallel
+-- workers, wal_level) live in config/postgresql.production.conf. They are sized for
+-- the 128 GB / 32-core production server and need a restart; setting them from a
+-- migration would stop a smaller server (a laptop, CI) from starting again.
 SELECT pg_reload_conf();
 
 -- =============================================================
@@ -213,5 +207,5 @@ BEGIN
     RAISE NOTICE 'Product search fix: Statistics updated, GIN index rebuilt, work_mem increased';
     RAISE NOTICE 'Inventory fix: 134 UNION ALL views replaced with declarative partitioning';
     RAISE NOTICE 'Employee fix: Index on manager_id created';
-    RAISE NOTICE 'Config: ALTER SYSTEM applied - some settings need pg_ctl restart';
+    RAISE NOTICE 'Config: work_mem applied; host tuning is in config/postgresql.production.conf';
 END $$;

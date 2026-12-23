@@ -20,22 +20,21 @@ SET search_path = novamart;
 
 CREATE OR REPLACE VIEW v_table_bloat_status AS
 SELECT
-    relname AS table_name,
-    pg_size_pretty(pg_total_relation_size(oid)) AS total_size,
-    pg_size_pretty(pg_relation_size(oid)) AS table_size,
-    n_live_tup AS live_tuples,
-    n_dead_tup AS dead_tuples,
-    CASE WHEN n_live_tup > 0
-         THEN ROUND((n_dead_tup::NUMERIC / n_live_tup) * 100, 1)
+    s.relname AS table_name,
+    pg_size_pretty(pg_total_relation_size(s.relid)) AS total_size,
+    pg_size_pretty(pg_relation_size(s.relid)) AS table_size,
+    s.n_live_tup AS live_tuples,
+    s.n_dead_tup AS dead_tuples,
+    CASE WHEN s.n_live_tup > 0
+         THEN ROUND((s.n_dead_tup::NUMERIC / s.n_live_tup) * 100, 1)
          ELSE 0
     END AS dead_tuple_pct,
-    last_vacuum,
-    last_autovacuum,
-    last_analyze,
-    last_autoanalyze
-FROM pg_stat_user_tables
-JOIN pg_class ON pg_class.relname = pg_stat_user_tables.relname
-WHERE pg_stat_user_tables.schemaname = 'novamart'
+    s.last_vacuum,
+    s.last_autovacuum,
+    s.last_analyze,
+    s.last_autoanalyze
+FROM pg_stat_user_tables s          -- relid is the table's oid; no join needed
+WHERE s.schemaname = 'novamart'
 ORDER BY dead_tuples DESC;
 
 -- Before fix ka snapshot lo
@@ -129,34 +128,17 @@ VACUUM (ANALYZE, VERBOSE) novamart.NovaPay_Plans;
 -- =============================================================
 
 -- Memory settings
-ALTER SYSTEM SET shared_buffers = '32GB';           -- 25% of RAM
-ALTER SYSTEM SET effective_cache_size = '96GB';     -- 75% of RAM
+-- Host-sized and restart-only settings (shared_buffers, effective_cache_size,
+-- maintenance_work_mem, WAL and archiving, max_connections, parallel workers,
+-- effective_io_concurrency) are in config/postgresql.production.conf.
 ALTER SYSTEM SET work_mem = '64MB';                 -- Per sort/hash operation
-ALTER SYSTEM SET maintenance_work_mem = '2GB';      -- VACUUM, CREATE INDEX ke liye
-ALTER SYSTEM SET wal_buffers = '64MB';              -- WAL ke liye
 
 -- WAL and checkpoints
-ALTER SYSTEM SET wal_level = 'replica';             -- PITR enable karo
-ALTER SYSTEM SET archive_mode = 'on';
-ALTER SYSTEM SET archive_command = 'test ! -f /mnt/wal_archive/%f && cp %p /mnt/wal_archive/%f';
 ALTER SYSTEM SET checkpoint_completion_target = 0.9;
-ALTER SYSTEM SET checkpoint_timeout = '15min';      -- More frequent checkpoints, less data loss
-ALTER SYSTEM SET max_wal_size = '4GB';
-
--- Connection settings
-ALTER SYSTEM SET max_connections = 150;             -- With PgBouncer in front
-
--- Parallel query - 32 cores hain
-ALTER SYSTEM SET max_parallel_workers_per_gather = 8;
-ALTER SYSTEM SET max_parallel_workers = 16;
-ALTER SYSTEM SET max_parallel_maintenance_workers = 4;
-ALTER SYSTEM SET parallel_tuple_cost = 0.1;
-ALTER SYSTEM SET parallel_setup_cost = 1000;
 
 -- Planner settings for NVMe SSD
 ALTER SYSTEM SET random_page_cost = 1.1;            -- SSD pe random access fast hai
 ALTER SYSTEM SET seq_page_cost = 1.0;
-ALTER SYSTEM SET effective_io_concurrency = 200;    -- NVMe ka fayda uthao
 
 -- Logging for performance monitoring
 ALTER SYSTEM SET log_min_duration_statement = 5000;  -- 5 seconds se zyada wali queries log
@@ -194,6 +176,6 @@ BEGIN
     RAISE NOTICE 'Autovacuum re-enabled on Products, Orders, OrderItems, Customers';
     RAISE NOTICE 'Tuned autovacuum parameters for high-traffic tables';
     RAISE NOTICE 'Manual VACUUM ANALYZE run to clear 18 months of dead tuples';
-    RAISE NOTICE 'PostgreSQL config tuned for 128GB RAM / 32 CPU / NVMe';
-    RAISE NOTICE 'RESTART REQUIRED for: shared_buffers, max_connections, wal_level';
+    RAISE NOTICE 'Portable planner and logging settings applied';
+    RAISE NOTICE 'Host tuning for 128GB RAM / 32 CPU / NVMe: config/postgresql.production.conf (needs restart)';
 END $$;

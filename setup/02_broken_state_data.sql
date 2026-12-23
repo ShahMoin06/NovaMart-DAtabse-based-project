@@ -164,6 +164,13 @@ INSERT INTO Refunds (order_id, refund_amount, refund_date, reason) VALUES
 (1, 5000.00, NOW() - INTERVAL '4 days', 'Customer requested partial refund'),
 (2, 45000.00, NOW() - INTERVAL '2 days', 'Product defective - full refund');
 
+-- Reviews
+INSERT INTO Reviews (product_id, customer_id, rating, created_at) VALUES
+(1, 1, 5, NOW() - INTERVAL '4 days'),
+(1, 4, 4, NOW() - INTERVAL '1 day'),
+(2, 2, 2, NOW() - INTERVAL '2 days'),
+(2, 5, 4, NOW() - INTERVAL '3 days');
+
 -- Promotions
 INSERT INTO Promotions (promo_id, code, discount_amount, valid_from, valid_to) VALUES
 (1, 'SUMMER10', 500.00, '2026-01-01', '2026-12-31');

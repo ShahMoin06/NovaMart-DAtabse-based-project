@@ -282,7 +282,7 @@ def test_rls_on_customers():
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT rowsecurity FROM pg_class
+                SELECT relrowsecurity FROM pg_class
                 JOIN pg_namespace ON pg_namespace.oid = pg_class.relnamespace
                 WHERE relname = 'customers' AND nspname = 'novamart'
             """)
@@ -439,7 +439,7 @@ def run_all_tests():
         status = "PASS" if passed == total else "PARTIAL"
         print(f"\n{category}: {passed}/{total} {status}")
         for r in cat_results:
-            icon = "" if r['status'] == 'PASS' else "✗"
+            icon = "ok  " if r['status'] == 'PASS' else "FAIL"
             print(f"  {icon} {r['test']} ({r['duration_ms']}ms)")
 
     # Overall
@@ -463,10 +463,11 @@ def run_all_tests():
         'tests': test_results
     }
     
-    with open('tests/test_results.json', 'w') as f:
+    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'test_results.json')
+    with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(output, f, indent=2)
     
-    print(f"\nDetailed results: tests/test_results.json")
+    print(f"\nDetailed results: {out_path}")
     
     # Exit code ke saath return karo
     return 0 if failed == 0 else 1

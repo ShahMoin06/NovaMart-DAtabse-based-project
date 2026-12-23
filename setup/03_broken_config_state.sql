@@ -24,23 +24,23 @@ CREATE TABLE IF NOT EXISTS config_audit_log (
 INSERT INTO config_audit_log VALUES
 ('shared_buffers', '128MB', '32GB',
  'Server has 128GB RAM. shared_buffers at 128MB means almost nothing is cached in memory. Every query goes to disk.',
- 'migrations/04_fix_autovacuum_bloat.sql (postgresql.conf section)'),
+ 'config/postgresql.production.conf'),
 
 ('effective_cache_size', '4GB', '96GB',
  'Planner thinks only 4GB is available for caching. It avoids index scans it thinks wont fit in cache. Wrong execution plans.',
- 'migrations/04_fix_autovacuum_bloat.sql'),
+ 'config/postgresql.production.conf'),
 
 ('work_mem', '4MB', '64MB',
  'Hash joins spill 2.4GB to disk. Product search sorts overflow. This single setting causes most of the 47-second query latency.',
- 'migrations/02_fix_concurrency.sql'),
+ 'migrations/01_fix_indexes_partitioning.sql'),
 
 ('max_connections', '100', '150 (with PgBouncer handling pooling)',
  '750 connections demand (15 servers x 50 pool size) against 100 limit. Connection queue exceeds 30s HTTP timeout. 503 errors.',
- 'migrations/05_fix_pgbouncer_session_mode.sql'),
+ 'config/postgresql.production.conf + migrations/05_fix_pgbouncer_session_mode.sql'),
 
 ('wal_level', 'minimal', 'replica',
  'Minimal WAL disables PITR. Disaster recovery promise was 30 min RTO. Actual recovery took 4+ hours during ransomware event.',
- 'migrations/03_fix_security_rbac.sql'),
+ 'config/postgresql.production.conf'),
 
 ('checkpoint_completion_target', '0.5', '0.9',
  'Checkpoints complete too fast causing write I/O spikes. 0.9 spreads the writes more evenly across the checkpoint interval.',
@@ -48,7 +48,7 @@ INSERT INTO config_audit_log VALUES
 
 ('ssl', 'prefer', 'require',
  'ssl=prefer allows plaintext fallback. 3 app servers were connecting in plaintext. Customer data readable on network.',
- 'migrations/03_fix_security_rbac.sql'),
+ 'config/postgresql.production.conf (TLS) + migrations/03_fix_security_rbac.sql (notes)'),
 
 ('autovacuum on Products', 'DISABLED', 'ENABLED with tuned params',
  'Table bloat 4.2x. Dead tuples accumulate. Stats get stale. Planner makes wrong decisions. Root cause of many slow queries.',
