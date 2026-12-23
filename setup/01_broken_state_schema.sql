@@ -223,6 +223,15 @@ CREATE TABLE Refunds (
     reason          VARCHAR(500)
 );
 
+-- Reviews: migration 01 pre-aggregates these into mv_product_avg_rating
+CREATE TABLE Reviews (
+    review_id       SERIAL PRIMARY KEY,
+    product_id      INT REFERENCES Products(product_id),
+    customer_id     INT,
+    rating          SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    created_at      TIMESTAMP DEFAULT NOW()
+);
+
 CREATE TABLE Promotions (
     promo_id        SERIAL PRIMARY KEY,
     code            VARCHAR(50),

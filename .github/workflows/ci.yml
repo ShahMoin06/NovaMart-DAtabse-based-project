@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: novamart_lab
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      NOVAMART_DB_HOST: localhost
+      NOVAMART_DB_PORT: 5432
+      NOVAMART_DB_USER: postgres
+      NOVAMART_DB_PASSWORD: novamart_lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Broken state -> migrations -> measured report
+        run: python scripts/lab.py --scale 1
+      - name: Behavioural tests
+        run: pytest -q tests/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-report
+          path: reports/

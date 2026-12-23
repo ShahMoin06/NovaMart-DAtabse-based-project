@@ -57,7 +57,8 @@ BEGIN
     NEW.last_credit_update := NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SET search_path = novamart, pg_temp;  -- callers need not set search_path
 
 DROP TRIGGER IF EXISTS trig_customer_version_bump ON Customers;
 CREATE TRIGGER trig_customer_version_bump
@@ -129,7 +130,8 @@ BEGIN
         ('Successfully reserved ' || p_quantity || ' units')::VARCHAR(200),
         (v_current_qty - p_quantity);
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SET search_path = novamart, pg_temp;  -- callers need not set search_path
 
 -- =============================================================
 -- PART 4: Safe NovaPay Credit Update (Optimistic Concurrency)
@@ -181,7 +183,8 @@ BEGIN
 
     RETURN QUERY SELECT TRUE, ('Credit updated: ' || p_operation)::VARCHAR(200), v_new_version, v_new_balance;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SET search_path = novamart, pg_temp;  -- callers need not set search_path
 
 -- =============================================================
 -- PART 5: Deadlock Monitoring View

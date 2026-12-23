@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="346" viewBox="0 0 960 346" font-family="system-ui, -apple-system, Segoe UI, sans-serif" role="img" aria-label="Median query time before and after the fixes, log scale">
+<rect width="960" height="346" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="600" fill="#191919">Median query time, before and after the fixes (ms, log scale)</text>
+<rect x="24" y="44" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="42" y="54" font-size="13" fill="#666666">Broken state</text>
+<rect x="174" y="44" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="192" y="54" font-size="13" fill="#666666">After migrations</text>
+<line x1="340.0" y1="68" x2="340.0" y2="312" stroke="#e6e6e6" stroke-width="1"/>
+<text x="340.0" y="330" font-size="12" fill="#666666" text-anchor="middle">0.01</text>
+<line x1="452.5" y1="68" x2="452.5" y2="312" stroke="#e6e6e6" stroke-width="1"/>
+<text x="452.5" y="330" font-size="12" fill="#666666" text-anchor="middle">0.1</text>
+<line x1="565.0" y1="68" x2="565.0" y2="312" stroke="#e6e6e6" stroke-width="1"/>
+<text x="565.0" y="330" font-size="12" fill="#666666" text-anchor="middle">1</text>
+<line x1="677.5" y1="68" x2="677.5" y2="312" stroke="#e6e6e6" stroke-width="1"/>
+<text x="677.5" y="330" font-size="12" fill="#666666" text-anchor="middle">10</text>
+<line x1="790.0" y1="68" x2="790.0" y2="312" stroke="#e6e6e6" stroke-width="1"/>
+<text x="790.0" y="330" font-size="12" fill="#666666" text-anchor="middle">100</text>
+<text x="326" y="91" font-size="13" fill="#191919" text-anchor="end">Stock check for one product in one store</text>
+<path d="M340,74 h437.6 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-437.6 z" fill="#f47230"/>
+<text x="787.6" y="84" font-size="12" fill="#666666">84.1 ms</text>
+<path d="M340,88 h49.7 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-49.7 z" fill="#257de0"/>
+<text x="399.7" y="98" font-size="12" fill="#666666">0.03 ms</text>
+<text x="940" y="91" font-size="13" font-weight="600" fill="#191919" text-anchor="end">2,804x faster</text>
+<text x="326" y="149" font-size="13" fill="#191919" text-anchor="end">Everyone reporting to one manager (recursive CTE)</text>
+<path d="M340,132 h382.7 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-382.7 z" fill="#f47230"/>
+<text x="732.7" y="142" font-size="12" fill="#666666">27.4 ms</text>
+<path d="M340,146 h168.7 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-168.7 z" fill="#257de0"/>
+<text x="518.7" y="156" font-size="12" fill="#666666">0.343 ms</text>
+<text x="940" y="149" font-size="13" font-weight="600" fill="#191919" text-anchor="end">80x faster</text>
+<text x="326" y="207" font-size="13" fill="#191919" text-anchor="end">Last 10 orders with items for one customer</text>
+<path d="M340,190 h402.3 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-402.3 z" fill="#f47230"/>
+<text x="752.3" y="200" font-size="12" fill="#666666">40.9 ms</text>
+<path d="M340,204 h110.4 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-110.4 z" fill="#257de0"/>
+<text x="460.4" y="214" font-size="12" fill="#666666">0.104 ms</text>
+<text x="940" y="207" font-size="13" font-weight="600" fill="#191919" text-anchor="end">393x faster</text>
+<text x="326" y="265" font-size="13" fill="#191919" text-anchor="end">Product attribute search (JSONB containment)</text>
+<path d="M340,248 h211.8 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-211.8 z" fill="#f47230"/>
+<text x="561.8" y="258" font-size="12" fill="#666666">0.829 ms</text>
+<path d="M340,262 h148.1 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-148.1 z" fill="#257de0"/>
+<text x="498.1" y="272" font-size="12" fill="#666666">0.225 ms</text>
+<text x="940" y="265" font-size="13" font-weight="600" fill="#191919" text-anchor="end">4x faster</text>
+<line x1="340" y1="68" x2="340" y2="312" stroke="#666666" stroke-width="1"/>
+</svg>

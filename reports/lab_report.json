@@ -1,0 +1,209 @@
+{
+  "generated_at": "2026-12-23 20:38 UTC",
+  "postgres": "16.2",
+  "scale": 1,
+  "runs": 5,
+  "rows": 385145,
+  "before": {
+    "benchmarks": {
+      "inventory_lookup": {
+        "median_ms": 84.129,
+        "scans": [
+          "seq on inventory_base"
+        ]
+      },
+      "payroll_hierarchy": {
+        "median_ms": 27.385,
+        "scans": [
+          "index only on employees (employees_pkey)",
+          "seq on employees"
+        ]
+      },
+      "order_history": {
+        "median_ms": 40.891,
+        "scans": [
+          "seq on orderitems",
+          "seq on orders"
+        ]
+      },
+      "attribute_search": {
+        "median_ms": 0.829,
+        "scans": [
+          "bitmap heap on product_enrichment",
+          "bitmap index idx_product_enrichment_gin_broken"
+        ]
+      }
+    },
+    "checks": {
+      "passed": 4,
+      "total": 16,
+      "tests": [
+        {
+          "test": "GIN index uses jsonb_path_ops operator class",
+          "status": "FAIL"
+        },
+        {
+          "test": "Old broken GIN index (jsonb_ops) removed",
+          "status": "PASS"
+        },
+        {
+          "test": "Inventory table is partitioned by store_id",
+          "status": "FAIL"
+        },
+        {
+          "test": "Employee manager_id index exists",
+          "status": "FAIL"
+        },
+        {
+          "test": "work_mem increased beyond 4MB",
+          "status": "FAIL"
+        },
+        {
+          "test": "autovacuum enabled on Products table",
+          "status": "FAIL"
+        },
+        {
+          "test": "novamart_app role does NOT have superuser",
+          "status": "PASS"
+        },
+        {
+          "test": "Least-privilege roles exist for each application",
+          "status": "PASS"
+        },
+        {
+          "test": "No full PAN numbers remaining in card column",
+          "status": "ERROR"
+        },
+        {
+          "test": "Audit triggers exist on Customers and NovaPay_Plans",
+          "status": "FAIL"
+        },
+        {
+          "test": "Row Level Security enabled on Customers",
+          "status": "FAIL"
+        },
+        {
+          "test": "Version column exists on Customers for OCC",
+          "status": "FAIL"
+        },
+        {
+          "test": "fn_safe_inventory_checkout function exists",
+          "status": "FAIL"
+        },
+        {
+          "test": "fn_safe_credit_update function exists",
+          "status": "FAIL"
+        },
+        {
+          "test": "Orphan NovaPay plans are identified and flagged",
+          "status": "PASS"
+        },
+        {
+          "test": "PAN classification log exists with action records",
+          "status": "ERROR"
+        }
+      ]
+    }
+  },
+  "after": {
+    "benchmarks": {
+      "inventory_lookup": {
+        "median_ms": 0.03,
+        "scans": [
+          "index on inventory_store_2 (inventory_store_2_product_id_idx)"
+        ]
+      },
+      "payroll_hierarchy": {
+        "median_ms": 0.343,
+        "scans": [
+          "index on employees (idx_employees_manager_id)",
+          "index only on employees (employees_pkey)"
+        ]
+      },
+      "order_history": {
+        "median_ms": 0.104,
+        "scans": [
+          "index on orders (idx_orders_customer_id)",
+          "index only on orderitems (idx_orderitems_order_id)"
+        ]
+      },
+      "attribute_search": {
+        "median_ms": 0.225,
+        "scans": [
+          "bitmap heap on product_enrichment",
+          "bitmap index idx_product_enrichment_path_ops"
+        ]
+      }
+    },
+    "checks": {
+      "passed": 16,
+      "total": 16,
+      "tests": [
+        {
+          "test": "GIN index uses jsonb_path_ops operator class",
+          "status": "PASS"
+        },
+        {
+          "test": "Old broken GIN index (jsonb_ops) removed",
+          "status": "PASS"
+        },
+        {
+          "test": "Inventory table is partitioned by store_id",
+          "status": "PASS"
+        },
+        {
+          "test": "Employee manager_id index exists",
+          "status": "PASS"
+        },
+        {
+          "test": "work_mem increased beyond 4MB",
+          "status": "PASS"
+        },
+        {
+          "test": "autovacuum enabled on Products table",
+          "status": "PASS"
+        },
+        {
+          "test": "novamart_app role does NOT have superuser",
+          "status": "PASS"
+        },
+        {
+          "test": "Least-privilege roles exist for each application",
+          "status": "PASS"
+        },
+        {
+          "test": "No full PAN numbers remaining in card column",
+          "status": "PASS"
+        },
+        {
+          "test": "Audit triggers exist on Customers and NovaPay_Plans",
+          "status": "PASS"
+        },
+        {
+          "test": "Row Level Security enabled on Customers",
+          "status": "PASS"
+        },
+        {
+          "test": "Version column exists on Customers for OCC",
+          "status": "PASS"
+        },
+        {
+          "test": "fn_safe_inventory_checkout function exists",
+          "status": "PASS"
+        },
+        {
+          "test": "fn_safe_credit_update function exists",
+          "status": "PASS"
+        },
+        {
+          "test": "Orphan NovaPay plans are identified and flagged",
+          "status": "PASS"
+        },
+        {
+          "test": "PAN classification log exists with action records",
+          "status": "PASS"
+        }
+      ]
+    }
+  }
+}

@@ -61,6 +61,10 @@ BEGIN
 END $$;
 
 -- Web app role permissions
+-- Without USAGE on the schema none of the table grants below can be used.
+GRANT USAGE ON SCHEMA novamart TO novamart_web_app, novamart_cs_agent, novamart_novapay,
+                                  novamart_etl, novamart_analytics, novamart_monitor;
+
 GRANT SELECT, INSERT, UPDATE ON Orders TO novamart_web_app;
 GRANT SELECT, INSERT, UPDATE ON OrderItems TO novamart_web_app;
 GRANT SELECT ON Products TO novamart_web_app;
@@ -159,7 +163,14 @@ WHERE customer_id IN (
 );
 
 -- Rename column to reflect reality
-ALTER TABLE Customers RENAME COLUMN card_last_sixteen TO card_last4_masked;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'novamart' AND table_name = 'customers'
+                 AND column_name = 'card_last_sixteen') THEN
+        ALTER TABLE Customers RENAME COLUMN card_last_sixteen TO card_last4_masked;
+    END IF;
+END $$;
 
 -- =============================================================
 -- SECURITY FIX 3: Row-Level Security on Customers table
@@ -171,6 +182,10 @@ ALTER TABLE Customers ENABLE ROW LEVEL SECURITY;
 
 -- Policy: novamart_cs_agent sirf appropriate rows dekh sakta hai
 -- (In practice, a session variable would set the current agent's scope)
+DROP POLICY IF EXISTS customer_service_access ON Customers;
+DROP POLICY IF EXISTS web_app_active_customers ON Customers;
+DROP POLICY IF EXISTS web_app_update_loyalty ON Customers;
+DROP POLICY IF EXISTS novapay_credit_access ON Customers;
 CREATE POLICY customer_service_access ON Customers
     FOR SELECT
     TO novamart_cs_agent
@@ -181,6 +196,20 @@ CREATE POLICY web_app_active_customers ON Customers
     FOR SELECT
     TO novamart_web_app
     USING (is_active = TRUE);
+
+-- With RLS on, a role with no policy sees zero rows: its UPDATEs silently match
+-- nothing. The roles that write to Customers each need their own policy.
+CREATE POLICY web_app_update_loyalty ON Customers
+    FOR UPDATE
+    TO novamart_web_app
+    USING (is_active = TRUE)
+    WITH CHECK (is_active = TRUE);
+
+CREATE POLICY novapay_credit_access ON Customers
+    FOR ALL
+    TO novamart_novapay
+    USING (TRUE)
+    WITH CHECK (available_credit >= 0);
 
 -- =============================================================
 -- SECURITY FIX 4: pg_audit Configuration
@@ -215,7 +244,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     operation       VARCHAR(10),  -- SELECT/INSERT/UPDATE/DELETE
     row_data        JSONB,
     changed_fields  JSONB,
-    session_user    VARCHAR(100) DEFAULT current_user,
+    db_user         VARCHAR(100) DEFAULT session_user,  -- the login role; "session_user" is reserved as a column name
     app_role        VARCHAR(100),
     client_addr     INET DEFAULT inet_client_addr(),
     client_port     INT DEFAULT inet_client_port()
@@ -232,14 +261,16 @@ BEGIN
         TG_OP,
         CASE TG_OP WHEN 'DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END,
         CASE WHEN TG_OP = 'UPDATE'
-             THEN (to_jsonb(NEW) - to_jsonb(OLD))  -- Only changed fields
+             THEN (SELECT jsonb_object_agg(n.key, n.value)       -- only the changed fields
+                   FROM jsonb_each(to_jsonb(NEW)) n
+                   WHERE to_jsonb(OLD) -> n.key IS DISTINCT FROM n.value)
              ELSE NULL
         END,
-        current_user
+        session_user   -- inside SECURITY DEFINER, current_user is the function owner, not the caller
     );
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = novamart, pg_temp;
 
 -- Apply audit trigger to PII tables
 DROP TRIGGER IF EXISTS trig_customers_audit ON Customers;
@@ -258,8 +289,9 @@ CREATE TRIGGER trig_novapay_audit
 -- Fix: ssl = require + pg_hba.conf update
 -- =============================================================
 
--- postgresql.conf changes (ALTER SYSTEM)
-ALTER SYSTEM SET ssl = 'on';
+-- ssl = on is set in config/postgresql.production.conf, next to ssl_cert_file and
+-- ssl_key_file. Turning it on here, before certificates are installed, would stop
+-- the server from starting at its next restart.
 
 -- pg_hba.conf mein ye line replace karo:
 -- OLD: host all all 0.0.0.0/0 md5
